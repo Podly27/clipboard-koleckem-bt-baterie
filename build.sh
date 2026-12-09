@@ -15,7 +15,7 @@ for lang in CZ EN; do
   fi
   for arch in arm64 x86_64; do
     xcrun swiftc -target "${arch}-apple-macos13.0" -module-cache-path "${TMPDIR:-/tmp}/bt-release-cache" ${flags[@]+"${flags[@]}"} \
-      main.swift MiddlePaste.swift KeyboardSwitch.swift Localization.swift -framework Carbon \
+      main.swift MiddlePaste.swift KeyboardSwitch.swift StayAvailable.swift Localization.swift -framework Carbon \
       -o "dist/BaterieBT-$lang-$arch"
   done
   xcrun lipo -create "dist/BaterieBT-$lang-arm64" "dist/BaterieBT-$lang-x86_64" -output "$app/Contents/MacOS/BaterieBT"

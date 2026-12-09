@@ -305,6 +305,8 @@ final class MiddlePaste: NSObject {
         // A middle click does not focus text fields on macOS. Place the caret
         // with a regular click, then insert the saved primary selection.
         syncClipboard()
+        pendingCapture?.cancel()
+        pendingCapture = nil
         let text = selection
         guard !text.isEmpty, !inserting, !screenshotActive() else { return }
         guard let source = CGEventSource(stateID: .combinedSessionState) else { return }
@@ -323,15 +325,17 @@ final class MiddlePaste: NSObject {
         }
     }
     func paste(_ text: String) {
-        // Send Unicode keyboard input without replacing the regular clipboard.
-        let units = Array(text.utf16)
-        guard !units.isEmpty, let source = CGEventSource(stateID: .combinedSessionState) else { return }
-        for offset in stride(from: 0, to: units.count, by: 20) {
-            let chunk = Array(units[offset..<min(offset + 20, units.count)])
-            guard let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true), let up = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false) else { return }
-            chunk.withUnsafeBufferPointer { buffer in down.keyboardSetUnicodeString(stringLength: buffer.count, unicodeString: buffer.baseAddress!) }
-            down.flags = []; up.flags = []
-            down.post(tap: .cghidEventTap); up.post(tap: .cghidEventTap)
+        // Paste once through the destination app. Unicode key-event chunks
+        // can be coalesced, reordered, or split inside surrogate pairs.
+        guard !text.isEmpty, NSPasteboard.general.string(forType: .string) == text,
+              let app = NSWorkspace.shared.frontmostApplication,
+              let source = CGEventSource(stateID: .combinedSessionState),
+              let down = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: true),
+              let up = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: false) else { return }
+        for event in [down, up] {
+            event.flags = .maskCommand
+            event.setIntegerValueField(.eventSourceUserData, value: syntheticTag)
+            event.postToPid(app.processIdentifier)
         }
     }
     func toggle() {

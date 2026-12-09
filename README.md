@@ -41,3 +41,13 @@ macOS 13+ target; universal binaries for Apple Silicon and Intel. Build with Xco
 ```
 
 Both ZIP files are written to `dist/`. Install only one language edition at a time; both use the same bundle identifier.
+
+### Novinky 1.5 / Changes in 1.5
+
+- **Stále dostupný:** volitelný pohyb ukazatele o jeden bod každých 30 sekund při nečinnosti. Při psaní, pohybu myši nebo držení tlačítka se neprovádí. Po restartu je vypnutý. Vyžaduje Zpřístupnění; dostupnost v Teams není zaručena.
+- Vkládání kolečkem používá jednu operaci Cmd+V místo série událostí po 20 znacích.
+- Obnova Bluetooth zařízení po odpojení, omezení stáří údajů a podpora hlášení nabíjení, pokud je zařízení poskytuje.
+
+- **Stay available:** optional one-point pointer movement every 30 seconds while idle. Skips typing, mouse movement, and held mouse buttons. Disabled after restart. Requires Accessibility; Teams availability is not guaranteed.
+- Middle-click paste uses a single Cmd+V operation instead of 20-character keyboard-event chunks.
+- Bluetooth reconnection handling, reading expiry, and charging-state support when reported by the device.

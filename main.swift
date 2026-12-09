@@ -6,11 +6,31 @@ import CoreBluetooth
 struct Device { let name: String; let percent: Int? }
 final class Delegate: NSObject, NSApplicationDelegate, CBCentralManagerDelegate, CBPeripheralDelegate {
     let middlePaste = MiddlePaste()
+    let stayAvailable = StayAvailable()
     let keyboardSwitch = KeyboardSwitch()
     var permissionTimer: Timer?
     var central: CBCentralManager!
     var peripherals: [CBPeripheral] = []
-    var levels: [UUID: Int] = [:]
+    var levels: [UUID: (Int, Date)] = [:]
+    var charging: [UUID: (Bool, Date)] = [:]
+    func pollBluetooth() {
+        guard central.state == .poweredOn else { return }
+        let connected = central.retrieveConnectedPeripherals(withServices: [CBUUID(string: "1812"), CBUUID(string: "180F")])
+        for p in connected where !peripherals.contains(where: { $0.identifier == p.identifier }) {
+            peripherals.append(p); p.delegate = self; central.connect(p)
+        }
+        for p in peripherals where p.state == .connected {
+            for s in p.services ?? [] {
+                for c in s.characteristics ?? [] where c.properties.contains(.read) { p.readValue(for: c) }
+            }
+        }
+    }
+    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
+        levels.removeValue(forKey: p.identifier)
+        charging.removeValue(forKey: p.identifier)
+        peripherals.removeAll { $0.identifier == p.identifier }
+        refresh()
+    }
     var systemDevices: [Device] = []
     var readingSystem = false
     func readSystemBatteries() {
@@ -46,24 +66,31 @@ final class Delegate: NSObject, NSApplicationDelegate, CBCentralManagerDelegate,
         }
     }
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
-        guard central.state == .poweredOn else { return }
-        peripherals = central.retrieveConnectedPeripherals(withServices: [CBUUID(string: "1812"), CBUUID(string: "180F")])
-        for p in peripherals { p.delegate = self; central.connect(p) }
+        if central.state == .poweredOn { pollBluetooth() }
+        else { peripherals.removeAll(); levels.removeAll(); charging.removeAll(); refresh() }
     }
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         peripheral.discoverServices([CBUUID(string: "180F")])
     }
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
-        for service in peripheral.services ?? [] { peripheral.discoverCharacteristics([CBUUID(string: "2A19")], for: service) }
+        for service in peripheral.services ?? [] { peripheral.discoverCharacteristics([CBUUID(string: "2A19"), CBUUID(string: "2BED")], for: service) }
     }
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
         for c in service.characteristics ?? [] {
             if c.properties.contains(.read) { peripheral.readValue(for: c) }
-            if c.properties.contains(.notify) { peripheral.setNotifyValue(true, for: c) }
+            if (c.properties.contains(.notify) || c.properties.contains(.indicate)) { peripheral.setNotifyValue(true, for: c) }
         }
     }
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
-        if error == nil, let value = characteristic.value?.first, value <= 100 { if levels[peripheral.identifier] != Int(value) { levels[peripheral.identifier] = Int(value); refresh() } }
+        guard error == nil, let data = characteristic.value else { return }
+        if characteristic.uuid == CBUUID(string: "2A19"), let value = data.first, value <= 100 {
+            levels[peripheral.identifier] = (Int(value), Date())
+        } else if characteristic.uuid == CBUUID(string: "2BED"), data.count >= 3 {
+            let bytes = Array(data)
+            let state = (bytes[1] >> 5) & 3
+            charging[peripheral.identifier] = state == 0 ? nil : (state == 1, Date())
+        }
+        refresh()
     }
 
     var items: [NSStatusItem] = []
@@ -76,7 +103,7 @@ final class Delegate: NSObject, NSApplicationDelegate, CBCentralManagerDelegate,
         keyboardSwitch.start()
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in self?.middlePaste.start(); self?.keyboardSwitch.start() }
         refresh()
-        timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.readSystemBatteries(); self?.refresh() }
+        timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.readSystemBatteries(); self?.pollBluetooth(); self?.refresh() }
     }
     func devices() -> [Device] {
         var iterator: io_iterator_t = 0
@@ -95,13 +122,12 @@ final class Delegate: NSObject, NSApplicationDelegate, CBCentralManagerDelegate,
         }
         return result
     }
+    @objc func refreshNow() { readSystemBatteries(); pollBluetooth(); refresh() }
     @objc func refresh() {
-        let found = systemDevices + devices() + peripherals.map { Device(name: $0.name ?? "", percent: levels[$0.identifier]) }
-        for p in peripherals where p.state == .connected {
-            for service in p.services ?? [] {
-                for c in service.characteristics ?? [] where c.properties.contains(.read) { p.readValue(for: c) }
-            }
-        }
+        let active = peripherals.filter { $0.state == .connected }
+        let found = systemDevices + active.map { p in
+            Device(name: p.name ?? "", percent: levels[p.identifier].flatMap { Date().timeIntervalSince($0.1) < 125 ? $0.0 : nil })
+        } + devices()
         for index in 0..<2 {
             let matches = found.filter { device in
                 let n = device.name.lowercased()
@@ -109,6 +135,10 @@ final class Delegate: NSObject, NSApplicationDelegate, CBCentralManagerDelegate,
             }
             let device = matches.first(where: { $0.percent != nil }) ?? matches.first
             let percent = device?.percent
+            let isCharging = active.contains { p in
+                guard let name = device?.name, p.name == name, let status = charging[p.identifier] else { return false }
+                return status.0 && Date().timeIntervalSince(status.1) < 125
+            }
             let color: NSColor = percent.map { $0 <= 20 ? .systemRed : ($0 <= 30 ? .systemOrange : .systemGreen) } ?? .secondaryLabelColor
             let symbol = index == 0 ? "computermouse.fill" : "keyboard.fill"
             if let original = NSImage(systemSymbolName: symbol, accessibilityDescription: index == 0 ? tr("Myš", "Mouse") : tr("Klávesnice", "Keyboard")) {
@@ -121,14 +151,14 @@ final class Delegate: NSObject, NSApplicationDelegate, CBCentralManagerDelegate,
                 image.isTemplate = false
                 items[index].button?.image = image
             }
-            items[index].button?.title = percent.map { " \($0)%" } ?? " ?"
+            items[index].button?.title = (isCharging ? " ⚡" : "") + (percent.map { " \($0)%" } ?? " ?")
             items[index].button?.toolTip = device?.name ?? (index == 0 ? "Eternico MV400" : "ETK200FBT1")
             let menu = NSMenu()
             menu.addItem(withTitle: device?.name ?? tr("Zařízení nenalezeno", "Device not found"), action: nil, keyEquivalent: "")
             menu.addItem(withTitle: percent.map { tr("Baterie", "Battery") + ": \($0) %" } ?? tr("macOS neposkytuje stav baterie", "Battery level unavailable"), action: nil, keyEquivalent: "")
-            menu.addItem(withTitle: tr("Baterie BT 1.4", "BT Battery 1.4"), action: nil, keyEquivalent: "")
+            menu.addItem(withTitle: tr("Baterie BT 1.5", "BT Battery 1.5"), action: nil, keyEquivalent: "")
             menu.addItem(.separator())
-            let refresh = menu.addItem(withTitle: tr("Obnovit (automaticky každou minutu)", "Refresh (automatic every minute)"), action: #selector(self.refresh), keyEquivalent: "r")
+            let refresh = menu.addItem(withTitle: tr("Obnovit (automaticky každou minutu)", "Refresh (automatic every minute)"), action: #selector(refreshNow), keyEquivalent: "r")
             refresh.target = self
             menu.addItem(withTitle: middlePaste.status, action: nil, keyEquivalent: "")
             let pasteItem = menu.addItem(withTitle: tr("Vkládání označeného textu kolečkem", "Middle-click to paste selected text"), action: #selector(togglePaste), keyEquivalent: "")
@@ -137,6 +167,9 @@ final class Delegate: NSObject, NSApplicationDelegate, CBCentralManagerDelegate,
             let shortcut = menu.addItem(withTitle: tr("CZ/EN: Option nebo Win + levý Shift", "CZ/EN: Option or Win + Left Shift"), action: #selector(toggleLayout), keyEquivalent: "")
             shortcut.target = self
             shortcut.state = keyboardSwitch.enabled ? .on : .off
+            let available = menu.addItem(withTitle: tr("Stále dostupný", "Stay available"), action: #selector(toggleAvailable), keyEquivalent: "")
+            available.target = self
+            available.state = stayAvailable.enabled ? .on : .off
             let access = menu.addItem(withTitle: tr("Povolit Zpřístupnění…", "Enable Accessibility…"), action: #selector(accessibility), keyEquivalent: "")
             access.target = self
             let settings = menu.addItem(withTitle: tr("Nastavení Bluetooth…", "Bluetooth Settings…"), action: #selector(bluetooth), keyEquivalent: "")
@@ -145,6 +178,7 @@ final class Delegate: NSObject, NSApplicationDelegate, CBCentralManagerDelegate,
             items[index].menu = menu
         }
     }
+    @objc func toggleAvailable() { stayAvailable.toggle(); refresh() }
     @objc func toggleLayout() { keyboardSwitch.toggle(); refresh() }
     @objc func togglePaste() { middlePaste.toggle(); refresh() }
     @objc func accessibility() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!) }
