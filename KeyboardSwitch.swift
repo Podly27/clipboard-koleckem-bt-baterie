@@ -25,6 +25,7 @@ final class KeyboardSwitch {
         }
     }
     func handle(_ type: CGEventType, _ event: CGEvent) {
+        if event.getIntegerValueField(.eventSourceUserData) == 0x42544254 { return }
         guard enabled else { armed = false; leftShift = false; return }
         if type == .keyDown {
             // Plain typing must not cancel the next modifier-only gesture.
@@ -34,6 +35,8 @@ final class KeyboardSwitch {
         let key = event.getIntegerValueField(.keyboardEventKeycode)
         // Use the left-Shift device bit from this event, not a later global
         // keyboard snapshot which may already reflect the next release.
+        if event.getIntegerValueField(.eventSourceUserData) == 0x42544254 { return }
+        if event.flags.contains(.maskControl) { armed = false; usedKey = true }
         if key == 56 { leftShift = event.flags.rawValue & 0x2 != 0 }
         let flags = event.flags
         let modifier = flags.contains(.maskAlternate) || flags.contains(.maskCommand)

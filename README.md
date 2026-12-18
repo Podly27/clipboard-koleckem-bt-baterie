@@ -51,3 +51,17 @@ Both ZIP files are written to `dist/`. Install only one language edition at a ti
 - **Stay available:** optional one-point pointer movement every 30 seconds while idle. Skips typing, mouse movement, and held mouse buttons. Disabled after restart. Requires Accessibility; Teams availability is not guaranteed.
 - Middle-click paste uses a single Cmd+V operation instead of 20-character keyboard-event chunks.
 - Bluetooth reconnection handling, reading expiry, and charging-state support when reported by the device.
+
+### Verze 1.6 / Version 1.6
+
+- Oddělená služba baterií a testovatelný model historie; čerstvá přímá BLE měření mají přednost. Podporována jsou explicitně zařízení Eternico MV400 a ET-K200FBT1.
+- Vkládání kontroluje cílový proces, revizi schránky a zásah uživatele. Historie má nejvýše 10 položek po 1 MiB, respektuje Concealed/Transient označení a lze ji vymazat z menu.
+- Vypnutí kolečka zastaví jeho časovače i zachytávání vstupu. Systémový proces má limit 10 sekund a výstup 8 MiB.
+- Screenshoty používají ochranné kontroly, jejichž kompatibilita závisí na macOS/prohlížeči. Neoznačená hesla nelze automaticky bezpečně rozpoznat; před citlivou prací vypněte funkci a vymažte historii.
+- Regresní testy: `./test.sh`. Integrační chování Firefoxu, Bluetooth a Teams vyžaduje ruční ověření.
+
+- Separate battery service and testable history model; fresh direct BLE readings take priority. Explicit device support: Eternico MV400 and ET-K200FBT1.
+- Paste validates the destination process, clipboard revision and user input. History is capped at ten 1 MiB entries, respects Concealed/Transient markers and can be cleared from the menu.
+- Disabling middle-click stops timers and the event tap. System profiler has a 10-second limit and an 8 MiB output cap.
+- Screenshot safeguards depend on OS/browser accessibility support. Unmarked passwords cannot be reliably recognized: disable the feature and clear history before sensitive work.
+- Run regression tests with `./test.sh`. Firefox, Bluetooth and Teams integration require manual verification.

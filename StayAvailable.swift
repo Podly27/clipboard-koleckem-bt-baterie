@@ -28,8 +28,11 @@ final class StayAvailable {
         guard let current = CGEvent(source: nil)?.location else { return }
         var target = CGPoint(x: current.x + direction, y: current.y)
         var count: UInt32 = 0
-        CGGetDisplaysWithPoint(target, 0, nil, &count)
-        if count == 0 { target.x = current.x - direction }
+        var display: CGDirectDisplayID = 0
+        guard CGGetDisplaysWithPoint(current, 1, &display, &count) == .success, count > 0 else { return }
+        let bounds = CGDisplayBounds(display)
+        if !bounds.contains(target) { target.x = current.x - direction }
+        guard bounds.contains(target) else { return }
         guard let source = CGEventSource(stateID: .privateState),
               let event = CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: target, mouseButton: .left) else { return }
         event.flags = []
