@@ -8,6 +8,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     let stayAvailable = StayAvailable()
     let keyboardSwitch = KeyboardSwitch()
     let battery = BatteryService()
+    let updates = UpdateChecker()
     var permissionTimer: Timer?
     var items: [NSStatusItem] = []
     var timer: Timer?
@@ -15,6 +16,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
         for _ in 0..<2 { items.append(NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)) }
         battery.onChange = { [weak self] in self?.refresh() }
         battery.start()
+        updates.start()
         middlePaste.start()
         keyboardSwitch.start()
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in self?.middlePaste.start(); self?.keyboardSwitch.start() }
@@ -49,7 +51,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
             let menu = NSMenu()
             menu.addItem(withTitle: device?.name ?? tr("Zařízení nenalezeno", "Device not found"), action: nil, keyEquivalent: "")
             menu.addItem(withTitle: percent.map { tr("Baterie", "Battery") + ": \($0) %" } ?? tr("macOS neposkytuje stav baterie", "Battery level unavailable"), action: nil, keyEquivalent: "")
-            menu.addItem(withTitle: tr("Baterie BT 1.6", "BT Battery 1.6"), action: nil, keyEquivalent: "")
+            menu.addItem(withTitle: tr("Baterie BT 1.7", "BT Battery 1.7"), action: nil, keyEquivalent: "")
             menu.addItem(.separator())
             let refresh = menu.addItem(withTitle: tr("Obnovit (automaticky každou minutu)", "Refresh (automatic every minute)"), action: #selector(refreshNow), keyEquivalent: "r")
             refresh.target = self
@@ -65,6 +67,8 @@ final class Delegate: NSObject, NSApplicationDelegate {
             available.state = stayAvailable.enabled ? .on : .off
             let clear = menu.addItem(withTitle: tr("Vymazat historii", "Clear clipboard history"), action: #selector(clearHistory), keyEquivalent: "")
             clear.target = self
+            let update = menu.addItem(withTitle: tr("Zkontrolovat aktualizace…", "Check for updates…"), action: #selector(checkUpdates), keyEquivalent: "")
+            update.target = self
             let access = menu.addItem(withTitle: tr("Povolit Zpřístupnění…", "Enable Accessibility…"), action: #selector(accessibility), keyEquivalent: "")
             access.target = self
             let settings = menu.addItem(withTitle: tr("Nastavení Bluetooth…", "Bluetooth Settings…"), action: #selector(bluetooth), keyEquivalent: "")
@@ -73,6 +77,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
             items[index].menu = menu
         }
     }
+    @objc func checkUpdates() { updates.check(manual: true) }
     @objc func clearHistory() { middlePaste.clearHistory(); refresh() }
     @objc func toggleAvailable() { stayAvailable.toggle(); refresh() }
     @objc func toggleLayout() { keyboardSwitch.toggle(); refresh() }

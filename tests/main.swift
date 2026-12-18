@@ -26,3 +26,10 @@ assert(BatteryPolicy.fresh(now, now: now))
 assert(!BatteryPolicy.fresh(now.addingTimeInterval(-125), now: now))
 assert(!BatteryPolicy.fresh(now.addingTimeInterval(1), now: now))
 print("PASS: destination and clipboard race guards, disabled paste, stale/future battery rejection")
+assert(ReleaseVersion("v1.7.0") == ReleaseVersion("1.7"))
+assert(ReleaseVersion("1.10")! > ReleaseVersion("1.9.9")!)
+assert(ReleaseVersion("2")! > ReleaseVersion("1.99")!)
+for invalid in ["", "v", "1..2", "1.7-beta", "-1.0", "1.a", "99999999999999999999999999"] {
+    assert(ReleaseVersion(invalid) == nil)
+}
+print("PASS: release version comparison and invalid version rejection")

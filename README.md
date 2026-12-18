@@ -65,3 +65,8 @@ Both ZIP files are written to `dist/`. Install only one language edition at a ti
 - Disabling middle-click stops timers and the event tap. System profiler has a 10-second limit and an 8 MiB output cap.
 - Screenshot safeguards depend on OS/browser accessibility support. Unmarked passwords cannot be reliably recognized: disable the feature and clear history before sensitive work.
 - Run regression tests with `./test.sh`. Firefox, Bluetooth and Teams integration require manual verification.
+
+### Aktualizace / Updates (1.7)
+Aplikace kontroluje nejnovější stabilní vydání na GitHubu při spuštění a každých šest hodin. Novou verzi oznámí dialogem a nabídne otevření stránky vydání; nic nestahuje ani neinstaluje sama. Ruční kontrola je v nabídce ikon. Automatické síťové chyby jsou tiché. Kontrola posílá pouze standardní HTTPS požadavek na veřejné GitHub API, nikoli obsah schránky ani údaje o Bluetooth zařízeních.
+
+The app checks the latest stable GitHub release at startup and every six hours. An update dialog offers to open the release page; there are no automatic downloads or installation. Manual checking is available in the icon menus. Automatic network errors are silent. Only a standard HTTPS request is sent to the public GitHub API; no clipboard or Bluetooth device data is sent.
